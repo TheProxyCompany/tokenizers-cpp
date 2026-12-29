@@ -134,6 +134,18 @@ class HFTokenizer : public Tokenizer {
     return id;
   }
 
+  std::pair<std::vector<int32_t>, size_t> BuildEngramCompressedTokenMap() final {
+    TokenizerEncodeResult result{nullptr, 0};
+    size_t compressed_vocab_size = 0;
+    tokenizers_build_engram_compressed_token_map(handle_, &result, &compressed_vocab_size);
+    std::vector<int32_t> ret;
+    if (result.token_ids != nullptr && result.len > 0) {
+      ret.assign(result.token_ids, result.token_ids + result.len);
+      tokenizers_free_encode_results(&result, 1);
+    }
+    return {std::move(ret), compressed_vocab_size};
+  }
+
  private:
   // internal handle
   TokenizerHandle handle_{nullptr};

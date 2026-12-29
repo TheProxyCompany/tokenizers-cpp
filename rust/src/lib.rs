@@ -5,8 +5,11 @@ use std::ffi::{c_char, CString};
 use std::str::FromStr;
 use tokenizers::AddedToken;
 use tokenizers::models::bpe::BPE;
+use tokenizers::normalizers::{
+    Lowercase, NormalizerWrapper, Replace, Sequence, Strip, StripAccents, NFD, NFKC,
+};
 use tokenizers::pre_tokenizers::byte_level::ByteLevel;
-use tokenizers::tokenizer::Tokenizer;
+use tokenizers::tokenizer::{NormalizedString, Normalizer, Tokenizer};
 
 pub struct TokenizerWrapper {
     tokenizer: Tokenizer,
@@ -375,6 +378,77 @@ extern "C" fn tokenizers_token_to_id(
         *out_id = match id {
             Some(id) => id as i32,
             None => -1,
+        };
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn tokenizers_build_engram_compressed_token_map(
+    handle: *mut TokenizerWrapper,
+    out_result: *mut TokenizerEncodeResult,
+    out_compressed_vocab_size: *mut usize,
+) {
+    unsafe {
+        let tokenizer = &(*handle).tokenizer;
+        let vocab_size = tokenizer.get_vocab_size(true);
+        let sentinel = "\u{E000}";
+        let normalizer = Sequence::new(vec![
+            NormalizerWrapper::from(NFKC),
+            NormalizerWrapper::from(NFD),
+            NormalizerWrapper::from(StripAccents),
+            NormalizerWrapper::from(Lowercase),
+            NormalizerWrapper::from(
+                Replace::new(tokenizers::normalizers::replace::ReplacePattern::Regex(
+                    "[ \\t\\r\\n]+".to_string(),
+                ), " ")
+                .unwrap(),
+            ),
+            NormalizerWrapper::from(
+                Replace::new(tokenizers::normalizers::replace::ReplacePattern::Regex(
+                    "^ $".to_string(),
+                ), sentinel)
+                .unwrap(),
+            ),
+            NormalizerWrapper::from(Strip::new(true, true)),
+            NormalizerWrapper::from(
+                Replace::new(tokenizers::normalizers::replace::ReplacePattern::String(
+                    sentinel.to_string(),
+                ), " ")
+                .unwrap(),
+            ),
+        ]);
+
+        let mut key_to_new: HashMap<String, u32> = HashMap::default();
+        let mut lookup: Vec<u32> = Vec::with_capacity(vocab_size);
+        for token_id in 0..vocab_size {
+            let text = tokenizer
+                .decode(&[token_id as u32], false)
+                .unwrap_or_default();
+            let key = if text.contains('\u{FFFD}') {
+                tokenizer
+                    .id_to_token(token_id as u32)
+                    .unwrap_or_default()
+            } else {
+                let mut normalized = NormalizedString::from(text.as_str());
+                let _ = normalizer.normalize(&mut normalized);
+                let norm_str = normalized.get();
+                if norm_str.is_empty() {
+                    text
+                } else {
+                    norm_str.to_string()
+                }
+            };
+            let next_id = key_to_new.len() as u32;
+            let new_id = *key_to_new.entry(key).or_insert(next_id);
+            lookup.push(new_id);
+        }
+
+        let compressed_vocab_size = key_to_new.len();
+        let len = lookup.len();
+        *out_compressed_vocab_size = compressed_vocab_size;
+        *out_result = TokenizerEncodeResult {
+            token_ids: Box::into_raw(lookup.into_boxed_slice()) as *mut u32,
+            len,
         };
     }
 }

@@ -56,6 +56,10 @@ void tokenizers_id_to_token(TokenizerHandle handle, uint32_t id, const char** da
 // tokenizers_token_to_id stores -1 to *id if the token is not in the vocab
 void tokenizers_token_to_id(TokenizerHandle handle, const char* token, size_t len, int32_t* id);
 
+void tokenizers_build_engram_compressed_token_map(TokenizerHandle handle,
+                                                  TokenizerEncodeResult* out_result,
+                                                  size_t* out_compressed_vocab_size);
+
 void tokenizers_free(TokenizerHandle handle);
 
 #ifdef __cplusplus
