@@ -388,6 +388,16 @@ pub extern "C" fn tokenizers_build_engram_compressed_token_map(
     out_result: *mut TokenizerEncodeResult,
     out_compressed_vocab_size: *mut usize,
 ) {
+    if out_result.is_null() || out_compressed_vocab_size.is_null() {
+        return;
+    }
+    if handle.is_null() {
+        unsafe {
+            *out_result = TokenizerEncodeResult { token_ids: std::ptr::null_mut(), len: 0 };
+            *out_compressed_vocab_size = 0;
+        }
+        return;
+    }
     unsafe {
         let tokenizer = &(*handle).tokenizer;
         let vocab_size = tokenizer.get_vocab_size(true);
@@ -451,4 +461,13 @@ pub extern "C" fn tokenizers_build_engram_compressed_token_map(
             len,
         };
     }
+}
+
+#[test]
+fn null_engram_handle_returns_empty_map() {
+    let mut result = TokenizerEncodeResult { token_ids: std::ptr::null_mut(), len: 1 };
+    let mut size = 1;
+    tokenizers_build_engram_compressed_token_map(std::ptr::null_mut(), &mut result, &mut size);
+    assert!(result.token_ids.is_null());
+    assert_eq!((result.len, size), (0, 0));
 }
