@@ -8,6 +8,7 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace tokenizers {
@@ -82,6 +83,13 @@ class Tokenizer {
    * \brief Convert the given token to its corresponding id if it exists. If not, return -1.
    */
   virtual int32_t TokenToId(const std::string& token) = 0;
+
+  /*!
+   * \brief Build the Engram compressed token lookup map and compressed vocab size.
+   */
+  virtual std::pair<std::vector<int32_t>, size_t> BuildEngramCompressedTokenMap() {
+    return {{}, 0};
+  }
 
   //---------------------------------------------------
   // Factory functions from byte-blobs
